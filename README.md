@@ -1,3 +1,5 @@
+
+
 # 따릉이 체크!
 가기 전에 확인하는 따릉이 — 망원·합정·홍대입구 대여소 실시간 현황 서비스
 
@@ -6,7 +8,8 @@
 ###
 <img width="1458" height="789" alt="스크린샷 2026-12-21 오후 6 54 17" src="https://github.com/user-attachments/assets/6712c95e-2820-446c-98ac-443b1dd7b328" />
 
-
+<img width="744" height="2145" alt="IMG_5057" src="https://github.com/user-attachments/assets/4dfb434a-6c49-41c0-9290-9d3700c2c908" />
+(휴대폰 버전)
 
 
 ## 주요 기능
