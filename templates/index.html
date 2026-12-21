@@ -26,30 +26,86 @@
     border-bottom: 1px solid #eee;
     font-size: 15px;
   }
+  #bar { padding: 8px 20px; display: flex; gap: 12px; align-items: center; font-size: 14px; }
+button { font-family: inherit; border: 0; background: #555; color: #fff; padding: 6px 12px; border-radius: 6px; cursor: pointer; }
+button:disabled { background: #bbb; cursor: default; }
+#list div { display: flex; justify-content: space-between; align-items: center; }
+#toast { position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%); background: #333; color: #fff;
+         padding: 10px 16px; border-radius: 8px; display: none; z-index: 1000; }
 </style>
 </head>
 <body>
   <header><h2>따릉이 체크!</h2><span id="time"></span></header>
+  <div id="bar">
+  <button id="locBtn">내 위치 사용</button>
+  <span>또는 지도를 눌러 출발 위치를 정하세요</span>
+</div>
+<div id="toast"></div>
   <div id="map"></div>
   <div id="list"></div>
 
   <script>
     const map = L.map("map").setView([37.553, 126.915], 15);
-    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",
-      { attribution: "© OpenStreetMap" }).addTo(map);
+L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",
+  { attribution: "© OpenStreetMap" }).addTo(map);
 
-    function color(n) { return n === 0 ? "red" : n <= 3 ? "orange" : "green"; }
+let stations = [], me = null, meMarker = null;
+const color = n => n === 0 ? "red" : n <= 3 ? "orange" : "green";
 
-    fetch("/api/latest").then(r => r.json()).then(stations => {
-      document.getElementById("time").textContent = "기준 시각: " + stations[0].ts;
-      const list = document.getElementById("list");
-      stations.sort((a, b) => a.bikes - b.bikes);
-      for (const s of stations) {
-        L.circleMarker([s.lat, s.lon], { radius: 10, color: color(s.bikes), fillOpacity: 0.8 })
-          .addTo(map).bindPopup(`<b>${s.name}</b><br>자전거 ${s.bikes}대 / 거치대 ${s.rack_cnt}`);
-        list.innerHTML += `<div>${s.name} — <b style="color:${color(s.bikes)}">${s.bikes}대</b></div>`;
-      }
-    });
+// 두 좌표 사이 거리(m), 하버사인 공식
+function dist(a, b, c, d) {
+  const R = 6371000, r = x => x * Math.PI / 180;
+  const h = Math.sin(r(c - a) / 2) ** 2 + Math.cos(r(a)) * Math.cos(r(c)) * Math.sin(r(d - b) / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(h));
+}
+function meters(s) { return dist(me.lat, me.lng, s.lat, s.lon); }
+function distText(s) {
+  if (!me) return "";
+  const m = meters(s), walk = Math.max(1, Math.round(m / 67));   // 도보 분당 약 67m
+  return ` · ${m < 1000 ? Math.round(m) + "m" : (m / 1000).toFixed(1) + "km"} (도보 ${walk}분)`;
+}
+function toast(msg) {
+  const t = document.getElementById("toast");
+  t.textContent = msg; t.style.display = "block";
+  setTimeout(() => t.style.display = "none", 3000);
+}
+function reserve(id) {
+  const s = stations.find(x => x.station_id === id);
+  toast(`[데모] ${s.name} 자전거 1대 10분 예약 (실제 예약은 되지 않습니다)`);
+}
+function render() {
+  const list = document.getElementById("list");
+  const sorted = [...stations].sort((a, b) => me ? meters(a) - meters(b) : a.bikes - b.bikes);
+  list.innerHTML = "";
+  for (const s of sorted) {
+    list.innerHTML += `<div><span>${s.name} — <b style="color:${color(s.bikes)}">${s.bikes}대</b>${distText(s)}</span>
+      <button onclick="reserve('${s.station_id}')" ${s.bikes === 0 ? "disabled" : ""}>예약</button></div>`;
+  }
+}
+function setMe(latlng) {
+  me = latlng;
+  if (meMarker) meMarker.setLatLng(me);
+  else meMarker = L.marker(me).addTo(map).bindPopup("출발 위치");
+  render();
+}
+
+map.on("click", e => setMe(e.latlng));
+document.getElementById("locBtn").onclick = () => {
+  navigator.geolocation.getCurrentPosition(
+    p => { setMe({ lat: p.coords.latitude, lng: p.coords.longitude }); map.setView(me, 15); },
+    () => toast("위치를 가져올 수 없습니다. 지도를 눌러 출발 위치를 정하세요."));
+};
+
+fetch("/api/latest").then(r => r.json()).then(data => {
+  stations = data;
+  document.getElementById("time").textContent = "기준 시각: " + data[0].ts;
+  for (const s of data) {
+    L.circleMarker([s.lat, s.lon], { radius: 10, color: color(s.bikes), fillOpacity: 0.8 }).addTo(map)
+      .bindPopup(`<b>${s.name}</b><br>자전거 ${s.bikes}대 / 거치대 ${s.rack_cnt}${distText(s)}<br>
+        <button onclick="reserve('${s.station_id}')" ${s.bikes === 0 ? "disabled" : ""}>예약하기</button>`);
+  }
+  render();
+});
   </script>
 </body>
 </html>
